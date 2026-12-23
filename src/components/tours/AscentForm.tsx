@@ -81,6 +81,20 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (startTime && endTime) {
+      const { start, end, endsNextDay } = getTimeRange(date, startTime, endTime);
+      const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
+      if (
+        endsNextDay &&
+        !confirm(
+          `Did you really finish the next day?\n\nStart ${startTime}, end ${endTime} the next day: ${formatDuration(minutes)}.\n\nChoose Cancel to correct the times.`
+        )
+      ) {
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {

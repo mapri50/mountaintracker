@@ -10,23 +10,6 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { Download, Loader2, Sparkles } from "lucide-react";
 
-function isBergsteigenUrl(value: string): boolean {
-  try {
-    return new URL(value).hostname.includes("bergsteigen.com");
-  } catch {
-    return false;
-  }
-}
-
-function looksLikeUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 export default function NewTourPage() {
   const router = useRouter();
   const { status } = useSession();
@@ -43,7 +26,7 @@ export default function NewTourPage() {
 
   const handleImport = async () => {
     if (!importText.trim()) {
-      setImportError("Paste a bergsteigen.com URL or copied tour text first.");
+      setImportError("Paste a link or some tour text first.");
       return;
     }
 
@@ -51,20 +34,12 @@ export default function NewTourPage() {
     setImportError("");
 
     try {
-      const candidateUrl =
-        looksLikeUrl(importText) && isBergsteigenUrl(importText)
-          ? importText
-          : "";
-
       const response = await fetch("/api/tours/scrape", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          text: importText,
-          url: candidateUrl,
-        }),
+        body: JSON.stringify({ text: importText }),
       });
 
       if (!response.ok) {
@@ -113,7 +88,7 @@ export default function NewTourPage() {
       <Card className="mb-6">
         <CardHeader>
           <h2 className="text-xl font-semibold text-mountain-800">
-            Import from bergsteigen.com or pasted text
+            Import from a link or pasted text
           </h2>
         </CardHeader>
         <CardContent>
@@ -122,13 +97,12 @@ export default function NewTourPage() {
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               rows={7}
-              placeholder="Paste a bergsteigen.com URL here, or copy the tour page text and paste it in."
+              placeholder="Paste a link to any tour page, or paste the text of the page."
             />
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <p className="text-sm text-mountain-600 flex items-center gap-2">
                 <Sparkles className="w-4 h-4" />
-                Paste the copied page content and OpenAI will extract the
-                fields.
+                AI reads the page or text, summarizes it and fills in the fields.
               </p>
               <Button onClick={handleImport} disabled={isImporting}>
                 {isImporting ? (

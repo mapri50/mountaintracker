@@ -1,11 +1,11 @@
 # MountainTracker 🏔️
 
-A beautiful Next.js application for tracking your mountain tours, climbs, and hiking adventures. Import tours directly from bergsteigen.com or paste copied tour text for AI-assisted import, then create your own.
+A beautiful Next.js application for tracking your mountain tours, climbs, and hiking adventures. Import tours with AI from any link or pasted text, then create your own.
 
 ## Features
 
 - 🔐 **Secure Authentication** - Username/password authentication with NextAuth.js
-- 🌐 **Tour Import** - Import tours from bergsteigen.com URLs or pasted text with OpenAI-assisted parsing
+- 🌐 **Tour Import** - Import tours from any link or pasted text, summarized and extracted with OpenAI
 - 📊 **Categorization** - Organize tours by condition (Winter, Sommer, Übergang) and activity type
 - ✅ **Track Completion** - Mark tours as completed with dates
 - 🎨 **Beautiful UI** - Modern, responsive design with Tailwind CSS
@@ -75,7 +75,7 @@ Edit `.env` and configure:
 - `DATABASE_URL` - Your PostgreSQL connection string
 - `NEXTAUTH_SECRET` - Generate with: `openssl rand -base64 32`
 - `NEXTAUTH_URL` - Your app URL (http://localhost:3000 for development)
-- `OPENAI_API_KEY` - Required for pasted-text tour import
+- `OPENAI_API_KEY` - Required for tour import
 - `OPENAI_MODEL` - Optional OpenAI chat model name for pasted-text import
 
 4. Initialize the database:
@@ -151,7 +151,7 @@ The application uses two main models:
 
 1. Click "New Tour" in the navigation
 2. Either:
-   - Import from bergsteigen.com by pasting a URL or copied page text
+   - Import by pasting a link or copied page text
    - Manually fill in tour details
 3. Review and save
 
@@ -187,7 +187,8 @@ src/
 │   ├── utils.ts          # Utility functions
 │   └── validations.ts    # Zod schemas
 ├── services/             # Business logic
-│   └── scraper.ts        # Web scraping service
+│   ├── page-fetcher.ts   # Loads linked web pages
+│   └── tour-import.ts    # AI tour import
 └── types/                # TypeScript type definitions
 ```
 

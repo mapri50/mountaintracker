@@ -45,6 +45,7 @@ type Ascent = {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  photos: { id: string; url: string; caption: string | null }[];
 };
 
 export default function TourDetailPage({ params }: { params: { id: string } }) {
@@ -207,6 +208,8 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
           <div className="relative h-48 sm:h-64 md:h-96 w-full">
             <Image
               src={tour.imageUrl}
+              unoptimized={!tour.imageUrl.startsWith("/uploads/")}
+              referrerPolicy="no-referrer"
               alt={tour.name}
               fill
               className="object-cover"
@@ -423,6 +426,28 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
                         <p className="text-sm text-mountain-600 whitespace-pre-wrap mt-2">
                           {ascent.notes}
                         </p>
+                      )}
+                      {ascent.photos.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+                          {ascent.photos.map((photo) => (
+                            <a
+                              key={photo.id}
+                              href={photo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="relative block aspect-square overflow-hidden rounded-md"
+                            >
+                              <Image
+                                src={photo.url}
+                                unoptimized={!photo.url.startsWith("/uploads/")}
+                                alt={photo.caption || "Ascent photo"}
+                                fill
+                                sizes="(min-width: 640px) 200px, 50vw"
+                                className="object-cover"
+                              />
+                            </a>
+                          ))}
+                        </div>
                       )}
                     </div>
                     <Button

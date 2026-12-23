@@ -265,7 +265,7 @@ export function TourForm({ initialData, onSubmit, onCancel }: TourFormProps) {
           </label>
           <input
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
             onChange={handleImageChange}
             className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100"
             disabled={isSubmitting}

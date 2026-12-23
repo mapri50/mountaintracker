@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { parseFormData, readFileContent, isTrackFile } from "@/lib/upload";
+import { isTrackFile } from "@/lib/upload";
 import { parseTrackFile } from "@/services/gpx";
 import { updateUserStats } from "@/lib/stats";
 
@@ -30,12 +30,10 @@ export async function POST(
       return NextResponse.json({ error: "Ascent not found" }, { status: 404 });
     }
 
-    // Parse multipart form data
-    const { files } = await parseFormData(request as any);
+    const formData = await request.formData();
+    const gpxFile = formData.get("gpx");
 
-    const gpxFile = Array.isArray(files.gpx) ? files.gpx[0] : files.gpx;
-
-    if (!gpxFile) {
+    if (!(gpxFile instanceof File)) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
@@ -47,10 +45,10 @@ export async function POST(
     }
 
     // Read and parse GPX file
-    const content = await readFileContent(gpxFile);
+    const content = await gpxFile.text();
     const gpxData = await parseTrackFile(
       content,
-      gpxFile.originalFilename || "track.gpx"
+      gpxFile.name || "track.gpx"
     );
 
     // Update ascent with GPX stats and create track points

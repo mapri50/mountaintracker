@@ -31,6 +31,9 @@ export async function GET(
         tourId: params.id,
         userId: session.user.id,
       },
+      include: {
+        photos: { orderBy: { createdAt: "asc" } },
+      },
       orderBy: {
         date: "desc",
       },

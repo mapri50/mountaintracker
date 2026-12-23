@@ -109,7 +109,10 @@ export function isBergsteigenUrl(value: string): boolean {
   }
 
   try {
-    return new URL(value).hostname.includes("bergsteigen.com");
+    const { hostname } = new URL(value);
+    return (
+      hostname === "bergsteigen.com" || hostname.endsWith(".bergsteigen.com")
+    );
   } catch {
     return false;
   }

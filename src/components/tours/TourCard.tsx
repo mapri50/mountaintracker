@@ -82,6 +82,8 @@ export function TourCard({
           <div className="relative h-48 w-full">
             <Image
               src={tour.imageUrl}
+              unoptimized={!tour.imageUrl.startsWith("/uploads/")}
+              referrerPolicy="no-referrer"
               alt={tour.name}
               fill
               className="object-cover"

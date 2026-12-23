@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { put } from "@vercel/blob";
-import path from "path";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { saveImage, UploadError } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -43,15 +42,6 @@ export async function POST(
       );
     }
 
-    const token = process.env.BLOB_READ_WRITE_TOKEN;
-    if (!token) {
-      console.error("Blob upload failed: missing BLOB_READ_WRITE_TOKEN");
-      return NextResponse.json(
-        { error: "Blob storage not configured" },
-        { status: 500 }
-      );
-    }
-
     const captionField = formData.get("caption");
     const latitudeField = formData.get("latitude");
     const longitudeField = formData.get("longitude");
@@ -59,26 +49,7 @@ export async function POST(
     const uploadedPhotos = [];
 
     for (const file of photoFiles) {
-      if (!file.type.startsWith("image/")) {
-        continue; // Skip non-image files
-      }
-
-      const extension = path.extname(file.name || "").toLowerCase();
-      const safeBase = path
-        .basename(file.name || "photo", extension)
-        .replace(/[^a-zA-Z0-9_-]/g, "-")
-        .slice(0, 80);
-      const objectKey = `ascents/${params.ascentId}/${Date.now()}-${
-        safeBase || "image"
-      }${extension}`;
-
-      const buffer = Buffer.from(await file.arrayBuffer());
-
-      const blob = await put(objectKey, buffer, {
-        access: "public",
-        contentType: file.type || undefined,
-        token,
-      });
+      const url = await saveImage(file, `ascents/${params.ascentId}`);
 
       const caption =
         typeof captionField === "string" && captionField.length > 0
@@ -95,7 +66,7 @@ export async function POST(
 
       const photo = await prisma.photo.create({
         data: {
-          url: blob.url,
+          url,
           caption,
           latitude,
           longitude,
@@ -107,22 +78,15 @@ export async function POST(
     }
 
     return NextResponse.json({ photos: uploadedPhotos });
-  } catch (error: any) {
-    console.error("Error uploading photos:", {
-      message: error?.message,
-      status: error?.status,
-      responseStatus: error?.response?.status,
-    });
-    if (error?.status) {
+  } catch (error) {
+    console.error("Error uploading photos:", error);
+    if (error instanceof UploadError) {
       return NextResponse.json(
-        { error: "Blob upload failed", status: error.status },
+        { error: error.message },
         { status: error.status }
       );
     }
-    return NextResponse.json(
-      { error: error.message || "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Photo upload failed" }, { status: 500 });
   }
 }
 

@@ -28,6 +28,11 @@ interface AscentFormProps {
   onCancel: () => void;
 }
 
+async function describeFailure(file: File, response: Response) {
+  const result = await response.json().catch(() => ({}));
+  return `${file.name}: ${result.error || `error ${response.status}`}`;
+}
+
 export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [startTime, setStartTime] = useState("");
@@ -98,6 +103,7 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
       }
 
       const ascent = await response.json();
+      const failedUploads: string[] = [];
 
       // Upload GPX file if provided
       if (gpxFile) {
@@ -113,16 +119,15 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         );
 
         if (!gpxResponse.ok) {
-          console.error("Failed to upload GPX file");
+          failedUploads.push(await describeFailure(gpxFile, gpxResponse));
         }
       }
 
       // Upload photos if provided
-      if (photoFiles.length > 0) {
+      // One request per photo keeps each request small and isolates failures
+      for (const file of photoFiles) {
         const photoFormData = new FormData();
-        photoFiles.forEach((file) => {
-          photoFormData.append("photos", file);
-        });
+        photoFormData.append("photos", file);
 
         const photoResponse = await fetch(
           `/api/tours/${tourId}/ascents/${ascent.id}/photos`,
@@ -133,8 +138,14 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         );
 
         if (!photoResponse.ok) {
-          console.error("Failed to upload photos");
+          failedUploads.push(await describeFailure(file, photoResponse));
         }
+      }
+
+      if (failedUploads.length > 0) {
+        alert(
+          `The ascent was saved, but these files failed to upload:\n${failedUploads.join("\n")}`
+        );
       }
 
       onSuccess();
@@ -311,7 +322,7 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         </label>
         <Input
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
           multiple
           onChange={handlePhotoChange}
           className="cursor-pointer"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
@@ -18,7 +18,7 @@ import {
   Loader2,
   Activity,
 } from "lucide-react";
-import { formatElevation } from "@/lib/utils";
+import { formatElevation, formatNumber } from "@/lib/utils";
 import { ACTIVITY_LABELS } from "@/lib/constants";
 
 interface UserStats {
@@ -57,7 +57,7 @@ export default function StatsPage() {
   const [data, setData] = useState<StatsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
-  const [isRecalculating, setIsRecalculating] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [exportOnlyWithAscents, setExportOnlyWithAscents] = useState(false);
   const [yearlyAscentGoal, setYearlyAscentGoal] = useState("");
   const [yearlyElevationGoal, setYearlyElevationGoal] = useState("");
@@ -93,6 +93,7 @@ export default function StatsPage() {
   };
 
   const handleSaveGoals = async () => {
+    const parseGoal = (value: string) => (value.trim() ? Number(value) : null);
     try {
       const response = await fetch("/api/stats", {
         method: "PATCH",
@@ -100,46 +101,22 @@ export default function StatsPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          yearlyAscentGoal: yearlyAscentGoal
-            ? parseInt(yearlyAscentGoal)
-            : undefined,
-          yearlyElevationGoal: yearlyElevationGoal
-            ? parseFloat(yearlyElevationGoal)
-            : undefined,
-          monthlyAscentGoal: monthlyAscentGoal
-            ? parseInt(monthlyAscentGoal)
-            : undefined,
+          yearlyAscentGoal: parseGoal(yearlyAscentGoal),
+          yearlyElevationGoal: parseGoal(yearlyElevationGoal),
+          monthlyAscentGoal: parseGoal(monthlyAscentGoal),
         }),
       });
 
-      if (response.ok) {
-        await fetchStats();
-        setIsEditing(false);
+      if (response.status === 400) {
+        alert("Goals must be whole numbers above 0. Leave a field empty to remove a goal.");
+        return;
       }
+      if (!response.ok) throw new Error(`Error ${response.status}`);
+      await fetchStats();
+      setIsEditing(false);
     } catch (error) {
       console.error("Error updating goals:", error);
       alert("Failed to update goals. Please try again.");
-    }
-  };
-
-  const handleRecalculate = async () => {
-    setIsRecalculating(true);
-    try {
-      const response = await fetch("/api/stats/recalculate", {
-        method: "POST",
-      });
-
-      if (response.ok) {
-        await fetchStats();
-        alert("Statistics recalculated successfully!");
-      } else {
-        throw new Error("Recalculation failed");
-      }
-    } catch (error) {
-      console.error("Error recalculating stats:", error);
-      alert("Failed to recalculate statistics. Please try again.");
-    } finally {
-      setIsRecalculating(false);
     }
   };
 
@@ -150,17 +127,16 @@ export default function StatsPage() {
         params.set("withAscentsOnly", "true");
       }
       const response = await fetch(`/api/export?${params.toString()}`);
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `mountaintracker-export.${format}`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-      }
+      if (!response.ok) throw new Error(`Error ${response.status}`);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mountaintracker-export.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
     } catch (error) {
       console.error("Error exporting data:", error);
       alert("Failed to export data. Please try again.");
@@ -171,6 +147,7 @@ export default function StatsPage() {
     if (!e.target.files || e.target.files.length === 0) return;
 
     const file = e.target.files[0];
+    e.target.value = ""; // Lets the same file be chosen again
     try {
       const content = await file.text();
       const data = JSON.parse(content);
@@ -197,6 +174,15 @@ export default function StatsPage() {
     }
   };
 
+  if (!isLoading && !data) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen gap-4">
+        <p className="text-mountain-700">The statistics could not be loaded.</p>
+        <Button onClick={fetchStats}>Try again</Button>
+      </div>
+    );
+  }
+
   if (isLoading || !data) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -217,7 +203,7 @@ export default function StatsPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-wrap gap-4 justify-between items-center mb-8">
         <h1 className="text-4xl font-bold text-mountain-900">Statistics</h1>
         <div className="flex flex-col items-end gap-2">
           <label className="flex items-center gap-2 text-sm text-mountain-700">
@@ -228,25 +214,7 @@ export default function StatsPage() {
             />
             Only tours with ascents
           </label>
-          <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleRecalculate}
-            disabled={isRecalculating}
-          >
-            {isRecalculating ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                Recalculating...
-              </>
-            ) : (
-              <>
-                <Activity className="w-4 h-4 mr-1" />
-                Recalculate Stats
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -259,20 +227,21 @@ export default function StatsPage() {
             <Download className="w-4 h-4 mr-1" />
             Export CSV
           </Button>
-          <label>
-            <span className="cursor-pointer">
-              <Button variant="ghost" size="sm">
-                <Upload className="w-4 h-4 mr-1" />
-                Import
-              </Button>
-            </span>
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleImport}
-              className="hidden"
-            />
-          </label>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => importInputRef.current?.click()}
+          >
+            <Upload className="w-4 h-4 mr-1" />
+            Import
+          </Button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json"
+            onChange={handleImport}
+            className="hidden"
+          />
           </div>
         </div>
       </div>
@@ -320,7 +289,7 @@ export default function StatsPage() {
               <div>
                 <p className="text-sm text-mountain-600">Total Distance</p>
                 <p className="text-3xl font-bold text-mountain-900">
-                  {Math.round(data.stats.totalDistance)} km
+                  {formatNumber(data.stats.totalDistance)} km
                 </p>
               </div>
             </div>
@@ -363,7 +332,7 @@ export default function StatsPage() {
             {data.stats.lastAscentDate && (
               <p className="text-sm text-mountain-600 mt-1">
                 Last ascent:{" "}
-                {new Date(data.stats.lastAscentDate).toLocaleDateString()}
+                {new Date(data.stats.lastAscentDate).toLocaleDateString("de-DE")}
               </p>
             )}
           </CardContent>
@@ -566,7 +535,7 @@ export default function StatsPage() {
                       {ascent.tour.name}
                     </p>
                     <p className="text-sm text-mountain-600">
-                      {new Date(ascent.date).toLocaleDateString()} •{" "}
+                      {new Date(ascent.date).toLocaleDateString("de-DE")} •{" "}
                       {(ascent.tour.activity &&
                         ACTIVITY_LABELS[
                           ascent.tour.activity as keyof typeof ACTIVITY_LABELS
@@ -574,7 +543,7 @@ export default function StatsPage() {
                         ascent.tour.activity}
                     </p>
                   </div>
-                  {ascent.elevationGain && (
+                  {ascent.elevationGain > 0 && (
                     <div className="text-right">
                       <p className="text-sm text-mountain-600">Elevation</p>
                       <p className="font-medium text-mountain-900">

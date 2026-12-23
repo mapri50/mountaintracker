@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { updateUserStats } from "@/lib/stats";
 import { z } from "zod";
 
 const statsUpdateSchema = z.object({
-  yearlyAscentGoal: z.number().int().positive().optional(),
-  yearlyElevationGoal: z.number().positive().optional(),
-  monthlyAscentGoal: z.number().int().positive().optional(),
+  yearlyAscentGoal: z.number().int().positive().nullable().optional(),
+  yearlyElevationGoal: z.number().positive().nullable().optional(),
+  monthlyAscentGoal: z.number().int().positive().nullable().optional(),
 });
 
 export async function GET(_request: NextRequest) {
@@ -18,19 +19,8 @@ export async function GET(_request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get or create user stats
-    let stats = await prisma.userStats.findUnique({
-      where: { userId: session.user.id },
-    });
-
-    if (!stats) {
-      // Initialize stats if they don't exist
-      stats = await prisma.userStats.create({
-        data: {
-          userId: session.user.id,
-        },
-      });
-    }
+    // Always recalculated, so edits and passing weeks are reflected
+    const stats = await updateUserStats(session.user.id);
 
     // Get recent ascents for additional insights
     const ascents = await prisma.ascent.findMany({
@@ -49,7 +39,9 @@ export async function GET(_request: NextRequest) {
 
     // Calculate monthly stats
     const now = new Date();
-    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const firstDayOfMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
+    );
     const monthlyAscents = await prisma.ascent.count({
       where: {
         userId: session.user.id,
@@ -72,7 +64,7 @@ export async function GET(_request: NextRequest) {
     });
 
     // Calculate yearly stats
-    const firstDayOfYear = new Date(now.getFullYear(), 0, 1);
+    const firstDayOfYear = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
     const yearlyAscents = await prisma.ascent.count({
       where: {
         userId: session.user.id,

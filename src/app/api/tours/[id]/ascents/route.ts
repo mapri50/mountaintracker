@@ -82,13 +82,18 @@ export async function POST(
       return NextResponse.json({ error: "Tour not found" }, { status: 404 });
     }
 
-    //
     const start = validation.data.startTime
       ? new Date(validation.data.startTime)
       : null;
     const end = validation.data.endTime
       ? new Date(validation.data.endTime)
       : null;
+    if (start && end && end <= start) {
+      return NextResponse.json(
+        { error: "The end time must be after the start time" },
+        { status: 400 }
+      );
+    }
     const duration =
       start && end
         ? Math.round((end.getTime() - start.getTime()) / 60000)
@@ -106,7 +111,8 @@ export async function POST(
         tourId: params.id,
         userId: session.user.id,
         elevationGain: tour.elevation,
-        distance: tour.distance,
+        // Tours store meters, ascents kilometers
+        distance: tour.distance === null ? null : tour.distance / 1000,
         duration,
       },
       include: {

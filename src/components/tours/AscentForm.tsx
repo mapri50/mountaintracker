@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
+import { formatDuration } from "@/lib/utils";
 import {
   CheckCircle2,
   X,
@@ -31,6 +32,15 @@ interface AscentFormProps {
 async function describeFailure(file: File, response: Response) {
   const result = await response.json().catch(() => ({}));
   return `${file.name}: ${result.error || `error ${response.status}`}`;
+}
+
+/** Start and end of the ascent. An end before the start means the next day. */
+function getTimeRange(date: string, startTime: string, endTime: string) {
+  const start = new Date(`${date}T${startTime}`);
+  const end = new Date(`${date}T${endTime}`);
+  const endsNextDay = end <= start;
+  if (endsNextDay) end.setDate(end.getDate() + 1);
+  return { start, end, endsNextDay };
 }
 
 export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
@@ -87,7 +97,11 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         ascentData.startTime = new Date(`${date}T${startTime}`).toISOString();
       }
       if (endTime) {
-        ascentData.endTime = new Date(`${date}T${endTime}`).toISOString();
+        ascentData.endTime = (
+          startTime
+            ? getTimeRange(date, startTime, endTime).end
+            : new Date(`${date}T${endTime}`)
+        ).toISOString();
       }
 
       const response = await fetch(`/api/tours/${tourId}/ascents`, {
@@ -194,20 +208,27 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
             />
           </div>
         </div>
-        {startTime && endTime && (
+        {date && startTime && endTime && (
           <div className="text-sm text-mountain-600 mt-2">
-            Duration:{" "}
             {(() => {
-              const start = new Date(`2000-01-01T${startTime}`);
-              const end = new Date(`2000-01-01T${endTime}`);
+              const { start, end, endsNextDay } = getTimeRange(
+                date,
+                startTime,
+                endTime
+              );
               const minutes = Math.round(
                 (end.getTime() - start.getTime()) / 60000
               );
-              const hours = Math.floor(minutes / 60);
-              const mins = minutes % 60;
-              return minutes > 0
-                ? `${hours}h ${mins}m (${minutes} minutes)`
-                : "Invalid time range";
+              return (
+                <>
+                  Duration: {formatDuration(minutes)}
+                  {endsNextDay && (
+                    <span className="block text-orange-600">
+                      Ends the next day. Check the times if that is not right.
+                    </span>
+                  )}
+                </>
+              );
             })()}
           </div>
         )}

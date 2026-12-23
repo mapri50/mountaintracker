@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       const csv = convertToCSV(filteredTours);
       return new NextResponse(csv, {
         headers: {
-          "Content-Type": "text/csv",
+          "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": `attachment; filename="mountaintracker-export-${Date.now()}.csv"`,
         },
       });
@@ -140,7 +140,13 @@ function convertToCSV(tours: any[]): string {
     }
   }
 
-  return rows.map((row) => row.map((cell) => `"${cell}"`).join(",")).join("\n");
+  const csv = rows
+    .map((row) =>
+      row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")
+    )
+    .join("\r\n");
+  // The byte order mark makes Excel read umlauts correctly
+  return `\uFEFF${csv}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -160,70 +166,75 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Import tours and ascents
-    // Note: This is a simple implementation. In production, you might want to:
-    // - Validate data more thoroughly
-    // - Handle conflicts (e.g., duplicate tours)
-    // - Show preview before import
-    // - Allow selective import
+    const userId = session.user.id;
+    const existing = await prisma.tour.findMany({
+      where: { userId },
+      select: { name: true, sourceUrl: true },
+    });
+    const tourKey = (tour: { name: string; sourceUrl?: string | null }) =>
+      JSON.stringify([tour.name, tour.sourceUrl || null]);
+    const known = new Set(existing.map(tourKey));
+    const newTours = body.tours.filter((tour: any) => !known.has(tourKey(tour)));
+    const skipped = body.tours.length - newTours.length;
 
-    let imported = 0;
-
-    for (const tourData of body.tours) {
-      const { ascents, ...tourInfo } = tourData;
-
-      // Create tour
-      const tour = await prisma.tour.create({
-        data: {
-          ...tourInfo,
-          userId: session.user.id,
-          id: undefined, // Generate new ID
-        },
-      });
-
-      // Create ascents
-      if (ascents && Array.isArray(ascents)) {
-        for (const ascentData of ascents) {
-          const { photos, trackPoints, ...ascentInfo } = ascentData;
-
-          await prisma.ascent.create({
-            data: {
-              ...ascentInfo,
-              id: undefined, // Generate new ID
-              tourId: tour.id,
-              userId: session.user.id,
-              photos: photos
-                ? {
+    // All or nothing, so a bad file never leaves half an import behind
+    await prisma.$transaction(
+      newTours.map((tourData: any) => {
+        const { id: _id, userId: _userId, ascents, ...tourInfo } = tourData;
+        return prisma.tour.create({
+          data: {
+            ...tourInfo,
+            user: { connect: { id: userId } },
+            ascents: {
+              create: (ascents ?? []).map((ascentData: any) => {
+                const {
+                  id: _ascentId,
+                  tourId: _tourId,
+                  userId: _ascentUserId,
+                  photos = [],
+                  trackPoints = [],
+                  ...ascentInfo
+                } = ascentData;
+                // Older exports hold the tour's meters here instead of kilometers
+                const isInMeters =
+                  trackPoints.length === 0 &&
+                  ascentInfo.distance &&
+                  ascentInfo.distance === tourInfo.distance;
+                return {
+                  ...ascentInfo,
+                  distance: isInMeters
+                    ? ascentInfo.distance / 1000
+                    : ascentInfo.distance,
+                  user: { connect: { id: userId } },
+                  photos: {
                     create: photos.map((p: any) => ({
                       url: p.url,
                       caption: p.caption,
                       latitude: p.latitude,
                       longitude: p.longitude,
                     })),
-                  }
-                : undefined,
-              trackPoints: trackPoints
-                ? {
+                  },
+                  trackPoints: {
                     create: trackPoints.map((tp: any) => ({
                       latitude: tp.latitude,
                       longitude: tp.longitude,
                       elevation: tp.elevation,
                       timestamp: tp.timestamp,
                     })),
-                  }
-                : undefined,
+                  },
+                };
+              }),
             },
-          });
-        }
-      }
-
-      imported++;
-    }
+          },
+        });
+      })
+    );
+    const imported = newTours.length;
 
     return NextResponse.json({
       success: true,
       imported,
-      message: `Successfully imported ${imported} tours`,
+      message: `Imported ${imported} tours, skipped ${skipped} you already have`,
     });
   } catch (error) {
     console.error("Error importing data:", error);

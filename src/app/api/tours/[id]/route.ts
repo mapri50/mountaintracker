@@ -94,6 +94,27 @@ export async function PATCH(
       },
     });
 
+    // Ascents without a GPS track take their values from the tour
+    const copied = { tourId: tour.id, trackPoints: { none: {} } };
+    if (updatedTour.elevation !== tour.elevation) {
+      await prisma.ascent.updateMany({
+        where: { ...copied, elevationGain: tour.elevation },
+        data: { elevationGain: updatedTour.elevation },
+      });
+    }
+    if (updatedTour.distance !== tour.distance) {
+      await prisma.ascent.updateMany({
+        where: {
+          ...copied,
+          distance: tour.distance === null ? null : tour.distance / 1000,
+        },
+        data: {
+          distance:
+            updatedTour.distance === null ? null : updatedTour.distance / 1000,
+        },
+      });
+    }
+
     return NextResponse.json(updatedTour);
   } catch (error) {
     console.error("Error updating tour:", error);

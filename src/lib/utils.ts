@@ -14,8 +14,15 @@ export function formatDistance(meters: number): string {
   return `${meters} m`;
 }
 
+/** Rounds and groups thousands with a narrow space, e.g. 32 177. */
+export function formatNumber(value: number): string {
+  return Math.round(value)
+    .toString()
+    .replace(/\B(?=(\d{3})+$)/g, "\u202f");
+}
+
 export function formatElevation(meters: number): string {
-  return `${meters} m`;
+  return `${formatNumber(meters)} m`;
 }
 
 export function formatDuration(minutes: number): string {

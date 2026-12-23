@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { updateUserStats } from "@/lib/stats";
+import { computeHistory, updateUserStats } from "@/lib/stats";
 import { z } from "zod";
 
 const statsUpdateSchema = z.object({
@@ -110,8 +110,22 @@ export async function GET(_request: NextRequest) {
       }
     });
 
+    const history = computeHistory(
+      await prisma.ascent.findMany({
+        where: { userId: session.user.id },
+        select: {
+          date: true,
+          distance: true,
+          elevationGain: true,
+          duration: true,
+          partners: true,
+        },
+      })
+    );
+
     return NextResponse.json({
       stats,
+      history,
       recentAscents: ascents,
       monthly: {
         ascents: monthlyAscents,
@@ -148,7 +162,7 @@ export async function PATCH(request: NextRequest) {
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }

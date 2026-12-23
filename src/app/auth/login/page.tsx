@@ -37,7 +37,11 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
-        setError("Invalid username or password");
+        setError(
+          result.error === "PENDING_APPROVAL"
+            ? "Your account is waiting for approval by the admin."
+            : "Invalid username or password"
+        );
       } else {
         router.push("/tours");
         router.refresh();

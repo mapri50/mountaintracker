@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Tour } from "@prisma/client";
 import { TourForm } from "@/components/tours/TourForm";
 import { AscentForm } from "@/components/tours/AscentForm";
+import { AscentDetails } from "@/components/tours/AscentDetails";
+import { AscentData } from "@/types/ascent";
 import { TourFormData } from "@/lib/validations";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -31,7 +33,6 @@ import {
   ExternalLink,
   Edit2,
   Trash2,
-  CheckCircle2,
   Loader2,
   Plus,
   X,
@@ -39,24 +40,17 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 
-type Ascent = {
-  id: string;
-  date: string;
-  notes: string | null;
-  createdAt: string;
-  updatedAt: string;
-  photos: { id: string; url: string; caption: string | null }[];
-};
-
-export default function TourDetailPage({ params }: { params: { id: string } }) {
+export default function TourDetailPage() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const { status } = useSession();
   const [tour, setTour] = useState<Tour | null>(null);
-  const [ascents, setAscents] = useState<Ascent[]>([]);
+  const [ascents, setAscents] = useState<AscentData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showAscentForm, setShowAscentForm] = useState(false);
+  const [editingAscentId, setEditingAscentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -113,6 +107,7 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
       const updatedTour = await response.json();
       setTour(updatedTour);
       setIsEditing(false);
+      await fetchAscents(); // Ascents take over corrected tour values
     } catch (error) {
       console.error("Error updating tour:", error);
       alert("Failed to update tour. Please try again.");
@@ -150,6 +145,7 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
   const handleAscentSuccess = async () => {
     await fetchAscents();
     setShowAscentForm(false);
+    setEditingAscentId(null);
   };
 
   const handleDeleteAscent = async (ascentId: string) => {
@@ -255,7 +251,7 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
                 className="flex-1 sm:flex-none"
               >
                 <Plus className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">Add Ascent</span>
+                <span className="ml-1 sm:ml-0">Add Ascent</span>
               </Button>
               <Button
                 variant="ghost"
@@ -264,7 +260,7 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
                 className="flex-1 sm:flex-none"
               >
                 <Edit2 className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">Edit</span>
+                <span className="ml-1 sm:ml-0">Edit</span>
               </Button>
               <Button
                 variant="danger"
@@ -274,7 +270,7 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
                 className="flex-1 sm:flex-none"
               >
                 <Trash2 className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">Delete</span>
+                <span className="ml-1 sm:ml-0">Delete</span>
               </Button>
             </div>
           </div>
@@ -408,57 +404,40 @@ export default function TourDetailPage({ params }: { params: { id: string } }) {
                 Ascents ({ascents.length})
               </h3>
               <div className="space-y-3">
-                {ascents.map((ascent) => (
-                  <div
-                    key={ascent.id}
-                    className="bg-mountain-50 p-4 rounded-lg flex justify-between items-start"
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 text-green-600 font-medium mb-1">
-                        <CheckCircle2 className="w-4 h-4" />
-                        {new Date(ascent.date).toLocaleDateString("de-DE", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </div>
-                      {ascent.notes && (
-                        <p className="text-sm text-mountain-600 whitespace-pre-wrap mt-2">
-                          {ascent.notes}
-                        </p>
-                      )}
-                      {ascent.photos.length > 0 && (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-                          {ascent.photos.map((photo) => (
-                            <a
-                              key={photo.id}
-                              href={photo.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="relative block aspect-square overflow-hidden rounded-md"
-                            >
-                              <Image
-                                src={photo.url}
-                                unoptimized={!photo.url.startsWith("/uploads/")}
-                                alt={photo.caption || "Ascent photo"}
-                                fill
-                                sizes="(min-width: 640px) 200px, 50vw"
-                                className="object-cover"
-                              />
-                            </a>
-                          ))}
-                        </div>
-                      )}
+                {ascents.map((ascent) =>
+                  editingAscentId === ascent.id ? (
+                    <div key={ascent.id} className="bg-mountain-50 p-4 rounded-lg">
+                      <AscentForm
+                        tourId={params.id}
+                        ascent={ascent}
+                        onSuccess={handleAscentSuccess}
+                        onCancel={() => setEditingAscentId(null)}
+                      />
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDeleteAscent(ascent.id)}
-                    >
-                      <Trash2 className="w-4 h-4 text-red-600" />
-                    </Button>
-                  </div>
-                ))}
+                  ) : (
+                    <div key={ascent.id} className="bg-mountain-50 p-4 rounded-lg">
+                      <div className="mb-1 flex justify-end gap-1 float-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          ariaLabel="Edit ascent"
+                          onClick={() => setEditingAscentId(ascent.id)}
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          ariaLabel="Delete ascent"
+                          onClick={() => handleDeleteAscent(ascent.id)}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-600" />
+                        </Button>
+                      </div>
+                      <AscentDetails ascent={ascent} />
+                    </div>
+                  )
+                )}
               </div>
             </div>
           )}

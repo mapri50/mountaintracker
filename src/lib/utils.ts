@@ -40,6 +40,36 @@ export function formatDuration(minutes: number): string {
   return `${hours}h ${mins}min`;
 }
 
+export function toLocalDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Start and end of an ascent. An end before the start means the next day. */
+export function getTimeRange(date: string, startTime: string, endTime: string) {
+  const start = new Date(`${date}T${startTime}`);
+  const end = new Date(`${date}T${endTime}`);
+  const endsNextDay = end <= start;
+  if (endsNextDay) end.setDate(end.getDate() + 1);
+  return { start, end, endsNextDay };
+}
+
+/** Local time of day as HH:MM. */
+export function formatTime(value: string | Date): string {
+  return new Date(value).toLocaleTimeString("de-DE", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function formatDate(value: string | Date): string {
+  return new Date(value).toLocaleDateString("de-DE", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
 /**
  * Performs a full-text search across all tour properties
  * Searches: name, description, location, notes, sourceUrl, difficulty, grade,

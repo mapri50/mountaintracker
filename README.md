@@ -93,6 +93,15 @@ npm run dev
 
 6. Open [http://localhost:3000](http://localhost:3000) in your browser
 
+## Accounts and admin
+
+New accounts have to be approved on `/admin` before they can sign in. The first
+account of a new installation is approved automatically and becomes the admin. To
+make someone else an admin, set `isAdmin` to `true` for them in the `User` table.
+
+When the Prisma schema changes, run `npx prisma db push` against the database
+before deploying. Run the tests with `npm test`; the Docker build runs them too.
+
 ## Deployment to Vercel
 
 ### Using Vercel Postgres

@@ -11,8 +11,21 @@ import {
   Menu,
   X,
   Calendar,
+  Shield,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+
+function PendingBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span
+      className="ml-1.5 rounded-full bg-orange-600 px-1.5 text-xs text-white"
+      title="Accounts waiting for approval"
+    >
+      {count}
+    </span>
+  );
+}
 
 export function Navbar() {
   const { data: session } = useSession();
@@ -52,6 +65,15 @@ export function Navbar() {
                     Stats
                   </Button>
                 </Link>
+                {session.user.isAdmin && (
+                  <Link href="/admin">
+                    <Button size="sm" variant="ghost">
+                      <Shield className="w-4 h-4 mr-1" />
+                      Admin
+                      <PendingBadge count={session.user.pendingUsers} />
+                    </Button>
+                  </Link>
+                )}
                 <Link href="/tours/new">
                   <Button size="sm">
                     <Plus className="w-4 h-4 mr-1" />
@@ -111,6 +133,19 @@ export function Navbar() {
                   Stats
                 </Button>
               </Link>
+              {session.user.isAdmin && (
+                <Link href="/admin" onClick={closeMobileMenu}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="w-full justify-start"
+                  >
+                    <Shield className="w-4 h-4 mr-2" />
+                    Admin
+                    <PendingBadge count={session.user.pendingUsers} />
+                  </Button>
+                </Link>
+              )}
               <Link href="/tours/new" onClick={closeMobileMenu}>
                 <Button size="sm" className="w-full justify-start">
                   <Plus className="w-4 h-4 mr-2" />

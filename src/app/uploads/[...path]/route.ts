@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
 // Files are public to anyone with the URL, like Vercel Blob; names carry a random suffix.
 export async function GET(
   _request: Request,
-  { params }: { params: { path: string[] } }
+  { params }: { params: Promise<{ path: string[] }> }
 ) {
-  const filePath = resolveUploadPath(params.path.join("/"));
+  const { path: segments } = await params;
+  const filePath = resolveUploadPath(segments.join("/"));
   const contentType =
     filePath && IMAGE_TYPES[path.extname(filePath).toLowerCase()];
   if (!filePath || !contentType) {

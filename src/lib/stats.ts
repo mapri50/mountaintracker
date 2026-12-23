@@ -51,6 +51,68 @@ export function computeStats(ascents: StatsAscent[], now = new Date()) {
   };
 }
 
+export interface YearSummary {
+  year: number;
+  ascents: number;
+  elevationGain: number; // meters
+  distance: number; // kilometers
+  duration: number; // minutes
+  monthlyElevation: number[]; // meters, January to December
+}
+
+/** Totals per year, newest first and without gaps, and how often each partner came along. */
+export function computeHistory(
+  ascents: (StatsAscent & Pick<Ascent, "partners">)[]
+) {
+  const years = new Map<number, YearSummary>();
+  const partners = new Map<string, { name: string; ascents: number }>();
+  const addYear = (year: number) => {
+    const summary: YearSummary = {
+      year,
+      ascents: 0,
+      elevationGain: 0,
+      distance: 0,
+      duration: 0,
+      monthlyElevation: Array(12).fill(0),
+    };
+    years.set(year, summary);
+    return summary;
+  };
+
+  for (const ascent of ascents) {
+    const year = ascent.date.getUTCFullYear();
+    const summary = years.get(year) ?? addYear(year);
+    const elevation = Math.max(ascent.elevationGain ?? 0, 0);
+    summary.ascents += 1;
+    summary.elevationGain += elevation;
+    summary.distance += Math.max(ascent.distance ?? 0, 0);
+    summary.duration += Math.max(ascent.duration ?? 0, 0);
+    summary.monthlyElevation[ascent.date.getUTCMonth()] += elevation;
+
+    const names = new Map(
+      ascent.partners.map((name) => [name.trim().toLowerCase(), name.trim()])
+    );
+    names.delete("");
+    names.forEach((name, key) => {
+      const partner = partners.get(key) ?? { name, ascents: 0 };
+      partner.ascents += 1;
+      partners.set(key, partner);
+    });
+  }
+
+  const known = Array.from(years.keys());
+  for (let year = Math.min(...known); year < Math.max(...known); year++) {
+    if (!years.has(year)) addYear(year);
+  }
+
+  return {
+    years: Array.from(years.values()).sort((a, b) => b.year - a.year),
+    partners: Array.from(partners.values()).sort(
+      (a, b) => b.ascents - a.ascents || a.name.localeCompare(b.name)
+    ),
+  };
+}
+
 /** Recalculates the stored statistics of a user and returns them with the goals. */
 export async function updateUserStats(userId: string) {
   const ascents = await prisma.ascent.findMany({

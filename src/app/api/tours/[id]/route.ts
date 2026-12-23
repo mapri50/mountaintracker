@@ -6,9 +6,10 @@ import { tourSchema } from "@/lib/validations";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -17,7 +18,7 @@ export async function GET(
 
     const tour = await prisma.tour.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
     });
@@ -38,9 +39,10 @@ export async function GET(
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -52,14 +54,14 @@ export async function PATCH(
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }
 
     const tour = await prisma.tour.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
     });
@@ -68,29 +70,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Tour not found" }, { status: 404 });
     }
 
-    const { plannedDate, irrelevant, imageUrl, ...rest } = validation.data;
-
-    const normalizedImageUrl =
-      imageUrl !== undefined
-        ? imageUrl?.trim()
-          ? imageUrl.trim()
-          : null
-        : undefined;
+    const { plannedDate, ...rest } = validation.data;
 
     const updatedTour = await prisma.tour.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         ...rest,
-        irrelevant: irrelevant ?? tour.irrelevant,
-        ...(normalizedImageUrl !== undefined
-          ? { imageUrl: normalizedImageUrl }
-          : {}),
         plannedDate:
-          plannedDate !== undefined
-            ? plannedDate
-              ? new Date(plannedDate)
-              : null
-            : undefined,
+          typeof plannedDate === "string" ? new Date(plannedDate) : plannedDate,
       },
     });
 
@@ -127,9 +114,10 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -138,7 +126,7 @@ export async function DELETE(
 
     const tour = await prisma.tour.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
     });
@@ -148,7 +136,7 @@ export async function DELETE(
     }
 
     await prisma.tour.delete({
-      where: { id: params.id },
+      where: { id: id },
     });
 
     return NextResponse.json({ success: true });

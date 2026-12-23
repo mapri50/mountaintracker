@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }
@@ -37,14 +37,20 @@ export async function POST(request: NextRequest) {
 
     const hashedPassword = await hash(password, 12);
 
+    // The first account of a new installation runs it, everyone else waits
+    const isFirstUser = (await prisma.user.count()) === 0;
+
     const user = await prisma.user.create({
       data: {
         username,
         password: hashedPassword,
+        approved: isFirstUser,
+        isAdmin: isFirstUser,
       },
       select: {
         id: true,
         username: true,
+        approved: true,
         createdAt: true,
       },
     });

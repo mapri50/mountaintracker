@@ -19,6 +19,8 @@ import {
   Activity,
 } from "lucide-react";
 import { formatElevation, formatNumber } from "@/lib/utils";
+import { HistoryCharts } from "@/components/stats/HistoryCharts";
+import type { computeHistory } from "@/lib/stats";
 import { ACTIVITY_LABELS } from "@/lib/constants";
 
 interface UserStats {
@@ -36,6 +38,7 @@ interface UserStats {
 
 interface StatsData {
   stats: UserStats;
+  history: ReturnType<typeof computeHistory>;
   recentAscents: any[];
   monthly: {
     ascents: number;
@@ -482,6 +485,8 @@ export default function StatsPage() {
           )}
         </CardContent>
       </Card>
+
+      <HistoryCharts history={data.history} />
 
       {/* Activity Breakdown */}
       {Object.keys(data.activityBreakdown).length > 0 && (

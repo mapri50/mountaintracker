@@ -3,7 +3,7 @@
 import { useState, useEffect, ChangeEvent } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { tourSchema, TourFormData } from "@/lib/validations";
+import { tourSchema, TourFormData, TourFormInput } from "@/lib/validations";
 import { CONDITION_LABELS, ACTIVITY_LABELS } from "@/lib/constants";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -17,6 +17,29 @@ interface TourFormProps {
   onCancel?: () => void;
 }
 
+/** Fills the form. Missing values become empty fields. */
+function toFormValues(data: TourFormProps["initialData"]): TourFormInput {
+  const plannedDate = data?.plannedDate;
+  return {
+    name: data?.name ?? "",
+    description: data?.description ?? "",
+    sourceUrl: data?.sourceUrl ?? "",
+    location: data?.location ?? "",
+    conditions: data?.conditions ?? ["SOMMER"],
+    activity: data?.activity ?? "BERGTOUR",
+    elevation: data?.elevation ?? undefined,
+    distance: data?.distance ?? undefined,
+    duration: data?.duration ?? undefined,
+    difficulty: data?.difficulty ?? "",
+    grade: data?.grade ?? "",
+    imageUrl: data?.imageUrl ?? "",
+    notes: data?.notes ?? "",
+    plannedDate: plannedDate
+      ? new Date(plannedDate).toISOString().slice(0, 10)
+      : "",
+  };
+}
+
 export function TourForm({ initialData, onSubmit, onCancel }: TourFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -27,29 +50,9 @@ export function TourForm({ initialData, onSubmit, onCancel }: TourFormProps) {
     control,
     setValue,
     formState: { errors },
-  } = useForm<TourFormData>({
+  } = useForm<TourFormInput, unknown, TourFormData>({
     resolver: zodResolver(tourSchema),
-    defaultValues: initialData
-      ? {
-          ...initialData,
-          description: initialData.description ?? undefined,
-          sourceUrl: initialData.sourceUrl ?? undefined,
-          location: initialData.location ?? undefined,
-          elevation: initialData.elevation ?? undefined,
-          distance: initialData.distance ?? undefined,
-          duration: initialData.duration ?? undefined,
-          difficulty: initialData.difficulty ?? undefined,
-          grade: initialData.grade ?? undefined,
-          imageUrl: initialData.imageUrl ?? undefined,
-          notes: initialData.notes ?? undefined,
-          plannedDate: initialData.plannedDate
-            ? new Date(initialData.plannedDate).toISOString().split("T")[0]
-            : undefined,
-        }
-      : {
-          conditions: ["SOMMER"] as Condition[],
-          activity: "BERGTOUR" as Activity,
-        },
+    defaultValues: toFormValues(initialData),
   });
 
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -69,7 +72,7 @@ export function TourForm({ initialData, onSubmit, onCancel }: TourFormProps) {
   // Update form when initialData changes
   useEffect(() => {
     if (initialData) {
-      reset(initialData as any);
+      reset(toFormValues(initialData));
       setImagePreview(initialData.imageUrl ?? null);
     } else {
       setImagePreview(null);
@@ -82,7 +85,7 @@ export function TourForm({ initialData, onSubmit, onCancel }: TourFormProps) {
     setUploadError(null);
 
     try {
-      let imageUrl = data.imageUrl?.trim() || undefined;
+      let imageUrl = data.imageUrl;
 
       if (imageFile) {
         const formData = new FormData();

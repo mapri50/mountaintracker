@@ -8,9 +8,10 @@ export const runtime = "nodejs";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string; ascentId: string } }
+  { params }: { params: Promise<{ id: string; ascentId: string }> }
 ) {
   try {
+    const { id, ascentId } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -20,8 +21,8 @@ export async function POST(
     // Verify ascent exists and belongs to user
     const ascent = await prisma.ascent.findFirst({
       where: {
-        id: params.ascentId,
-        tourId: params.id,
+        id: ascentId,
+        tourId: id,
         userId: session.user.id,
       },
     });
@@ -49,7 +50,7 @@ export async function POST(
     const uploadedPhotos = [];
 
     for (const file of photoFiles) {
-      const url = await saveImage(file, `ascents/${params.ascentId}`);
+      const url = await saveImage(file, `ascents/${ascentId}`);
 
       const caption =
         typeof captionField === "string" && captionField.length > 0
@@ -70,7 +71,7 @@ export async function POST(
           caption,
           latitude,
           longitude,
-          ascentId: params.ascentId,
+          ascentId,
         },
       });
 
@@ -92,9 +93,10 @@ export async function POST(
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string; ascentId: string } }
+  { params }: { params: Promise<{ id: string; ascentId: string }> }
 ) {
   try {
+    const { id, ascentId } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -104,8 +106,8 @@ export async function GET(
     const photos = await prisma.photo.findMany({
       where: {
         ascent: {
-          id: params.ascentId,
-          tourId: params.id,
+          id: ascentId,
+          tourId: id,
           userId: session.user.id,
         },
       },

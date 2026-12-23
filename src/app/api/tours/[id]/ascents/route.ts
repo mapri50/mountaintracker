@@ -2,24 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { z } from "zod";
+import { ascentSchema } from "@/lib/validations";
 import { updateUserStats } from "@/lib/stats";
-
-const ascentSchema = z.object({
-  date: z.string().datetime(),
-  notes: z.string().optional(),
-  startTime: z.string().datetime().optional(),
-  endTime: z.string().datetime().optional(),
-  partners: z.array(z.string()).optional(),
-  conditions: z.string().optional(),
-  weather: z.string().optional(),
-});
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -28,11 +19,12 @@ export async function GET(
 
     const ascents = await prisma.ascent.findMany({
       where: {
-        tourId: params.id,
+        tourId: id,
         userId: session.user.id,
       },
       include: {
         photos: { orderBy: { createdAt: "asc" } },
+        _count: { select: { trackPoints: true } },
       },
       orderBy: {
         date: "desc",
@@ -51,9 +43,10 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -65,7 +58,7 @@ export async function POST(
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }
@@ -73,7 +66,7 @@ export async function POST(
     // Verify tour exists and belongs to user
     const tour = await prisma.tour.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
     });
@@ -108,11 +101,13 @@ export async function POST(
         partners: validation.data.partners || [],
         conditions: validation.data.conditions,
         weather: validation.data.weather,
-        tourId: params.id,
+        tourId: id,
         userId: session.user.id,
-        elevationGain: tour.elevation,
+        elevationGain: validation.data.elevationGain ?? tour.elevation,
         // Tours store meters, ascents kilometers
-        distance: tour.distance === null ? null : tour.distance / 1000,
+        distance:
+          validation.data.distance ??
+          (tour.distance === null ? null : tour.distance / 1000),
         duration,
       },
       include: {

@@ -10,6 +10,8 @@ declare module "next-auth" {
     user: {
       id: string;
       username: string;
+      isAdmin: boolean;
+      pendingUsers: number; // accounts waiting for approval, admins only
     };
   }
 }

@@ -116,10 +116,14 @@ export async function parseGPX(gpxContent: string): Promise<GPXStats> {
   return calculateGPXStats(trackPoints);
 }
 
+// Recorded heights jitter by a few meters. Counting every small step would add
+// hundreds of meters to a tour, so only changes of at least this size count.
+const MIN_ELEVATION_CHANGE = 5;
+
 /**
  * Calculate distance, elevation gain/loss, and other stats from track points
  */
-function calculateGPXStats(trackPoints: TrackPoint[]): GPXStats {
+export function calculateGPXStats(trackPoints: TrackPoint[]): GPXStats {
   let totalDistance = 0; // km
   let elevationGain = 0;
   let elevationLoss = 0;
@@ -139,6 +143,7 @@ function calculateGPXStats(trackPoints: TrackPoint[]): GPXStats {
   }
 
   // Calculate elevation stats
+  let reference: number | undefined;
   for (let i = 0; i < trackPoints.length; i++) {
     const elevation = trackPoints[i].elevation;
     if (elevation !== undefined) {
@@ -151,13 +156,12 @@ function calculateGPXStats(trackPoints: TrackPoint[]): GPXStats {
       }
 
       // Calculate elevation gain/loss
-      if (i > 0 && trackPoints[i - 1].elevation !== undefined) {
-        const elevationDiff = elevation - trackPoints[i - 1].elevation!;
-        if (elevationDiff > 0) {
-          elevationGain += elevationDiff;
-        } else {
-          elevationLoss += Math.abs(elevationDiff);
-        }
+      reference ??= elevation;
+      const change = elevation - reference;
+      if (Math.abs(change) >= MIN_ELEVATION_CHANGE) {
+        if (change > 0) elevationGain += change;
+        else elevationLoss -= change;
+        reference = elevation;
       }
     }
   }
@@ -179,8 +183,8 @@ function calculateGPXStats(trackPoints: TrackPoint[]): GPXStats {
     elevationGain: Math.round(elevationGain),
     elevationLoss: Math.round(elevationLoss),
     duration,
-    maxElevation: maxElevation ? Math.round(maxElevation) : undefined,
-    minElevation: minElevation ? Math.round(minElevation) : undefined,
+    maxElevation: maxElevation !== undefined ? Math.round(maxElevation) : undefined,
+    minElevation: minElevation !== undefined ? Math.round(minElevation) : undefined,
     trackPoints,
   };
 }

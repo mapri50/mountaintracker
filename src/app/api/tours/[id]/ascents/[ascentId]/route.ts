@@ -2,19 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { z } from "zod";
+import { ascentSchema } from "@/lib/validations";
 import { updateUserStats } from "@/lib/stats";
-
-const ascentSchema = z.object({
-  date: z.string().datetime(),
-  notes: z.string().optional(),
-});
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string; ascentId: string } }
+  { params }: { params: Promise<{ id: string; ascentId: string }> }
 ) {
   try {
+    const { ascentId } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -26,29 +22,55 @@ export async function PATCH(
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }
 
     const ascent = await prisma.ascent.findFirst({
       where: {
-        id: params.ascentId,
+        id: ascentId,
         userId: session.user.id,
       },
+      include: { _count: { select: { trackPoints: true } } },
     });
 
     if (!ascent) {
       return NextResponse.json({ error: "Ascent not found" }, { status: 404 });
     }
 
+    const { date, startTime, endTime, ...details } = validation.data;
+    const start =
+      startTime === undefined
+        ? ascent.startTime
+        : startTime && new Date(startTime);
+    const end =
+      endTime === undefined ? ascent.endTime : endTime && new Date(endTime);
+
+    if (start && end && end <= start) {
+      return NextResponse.json(
+        { error: "The end time must be after the start time" },
+        { status: 400 }
+      );
+    }
+
+    let duration = ascent.duration;
+    if (startTime !== undefined || endTime !== undefined) {
+      if (start && end) {
+        duration = Math.round((end.getTime() - start.getTime()) / 60000);
+      } else if (ascent._count.trackPoints === 0) {
+        duration = null;
+      }
+    }
+
     const updatedAscent = await prisma.ascent.update({
-      where: { id: params.ascentId },
+      where: { id: ascentId },
       data: {
-        ...(validation.data.date && { date: new Date(validation.data.date) }),
-        ...(validation.data.notes !== undefined && {
-          notes: validation.data.notes,
-        }),
+        ...details,
+        date: date && new Date(date),
+        startTime: start || null,
+        endTime: end || null,
+        duration,
       },
     });
 
@@ -67,9 +89,10 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string; ascentId: string } }
+  { params }: { params: Promise<{ id: string; ascentId: string }> }
 ) {
   try {
+    const { ascentId } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -78,7 +101,7 @@ export async function DELETE(
 
     const ascent = await prisma.ascent.findFirst({
       where: {
-        id: params.ascentId,
+        id: ascentId,
         userId: session.user.id,
       },
     });
@@ -88,7 +111,7 @@ export async function DELETE(
     }
 
     await prisma.ascent.delete({
-      where: { id: params.ascentId },
+      where: { id: ascentId },
     });
 
     // Update user stats after deletion

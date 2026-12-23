@@ -26,14 +26,17 @@ enum Activity {
 }
 
 model User {
-  id        String     @id @default(cuid())
-  username  String     @unique
-  password  String
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  tours     Tour[]
-  ascents   Ascent[]
-  stats     UserStats?
+  id         String     @id @default(cuid())
+  username   String     @unique
+  password   String
+  approved   Boolean    @default(false) // an admin has to let new accounts in
+  isAdmin    Boolean    @default(false)
+  lastSeenAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  tours      Tour[]
+  ascents    Ascent[]
+  stats      UserStats?
 }
 
 model Tour {
@@ -122,6 +125,7 @@ model TrackPoint {
   longitude Float
   elevation Float?
   timestamp DateTime?
+  position  Int       @default(0) // order within the track
 
   ascentId String
   ascent   Ascent @relation(fields: [ascentId], references: [id], onDelete: Cascade)

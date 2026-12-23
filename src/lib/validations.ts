@@ -10,47 +10,59 @@ const isHttpUrl = (value: string) => {
   }
 };
 
+// Forms send empty text and empty number fields. Both mean "no value" and become
+// null, while undefined stays undefined so partial updates leave the field alone.
+const text = z
+  .string()
+  .nullish()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null));
+
+const amount = z
+  .union([z.number().int().nonnegative(), z.nan()])
+  .nullish()
+  .transform((value) => (value === undefined ? undefined : value || null));
+
 export const tourSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  description: z.string().optional(),
-  sourceUrl: z.string().url().optional().or(z.literal("")),
-  location: z.string().optional(),
+  name: z.string().trim().min(1, "Name is required"),
+  description: text,
+  sourceUrl: text.refine((value) => !value || isHttpUrl(value), {
+    message: "Use a full link that starts with https://",
+  }),
+  location: text,
   conditions: z
     .array(z.nativeEnum(Condition))
     .min(1, "At least one condition is required"),
   activity: z.nativeEnum(Activity),
-  elevation: z
-    .union([z.number().int().positive(), z.nan()])
-    .optional()
-    .transform((val) => (val && !isNaN(val) && val > 0 ? val : undefined)),
-  distance: z
-    .union([z.number().int().positive(), z.nan()])
-    .optional()
-    .transform((val) => (val && !isNaN(val) && val > 0 ? val : undefined)),
-  duration: z
-    .union([z.number().int().positive(), z.nan()])
-    .optional()
-    .transform((val) => (val && !isNaN(val) && val > 0 ? val : undefined)),
-  difficulty: z.string().optional(),
-  grade: z.string().optional(),
-  imageUrl: z
-    .string()
-    .trim()
-    .optional()
-    .refine(
-      (val) =>
-        !val || val === "" || isHttpUrl(val) || val.startsWith("/uploads/"),
-      {
-        message: "Use a valid URL or upload an image.",
-      }
-    )
-    .transform((val) => (val === "" ? undefined : val)),
-  notes: z.string().optional(),
+  elevation: amount,
+  distance: amount,
+  duration: amount,
+  difficulty: text,
+  grade: text,
+  imageUrl: text.refine(
+    (value) => !value || isHttpUrl(value) || value.startsWith("/uploads/"),
+    { message: "Use a valid URL or upload an image." }
+  ),
+  notes: text,
   irrelevant: z.boolean().optional(),
-  plannedDate: z.string().optional().or(z.literal("")),
+  plannedDate: text.refine((value) => !value || !isNaN(Date.parse(value)), {
+    message: "Use a valid date or leave it empty.",
+  }),
 });
 
-export type TourFormData = z.infer<typeof tourSchema>;
+export type TourFormInput = z.input<typeof tourSchema>;
+export type TourFormData = z.output<typeof tourSchema>;
+
+export const ascentSchema = z.object({
+  date: z.string().datetime(),
+  startTime: z.string().datetime().nullish(),
+  endTime: z.string().datetime().nullish(),
+  partners: z.array(z.string().trim().min(1)).optional(),
+  conditions: z.string().nullish(),
+  weather: z.string().nullish(),
+  notes: z.string().nullish(),
+  elevationGain: z.number().nonnegative().nullish(), // meters
+  distance: z.number().nonnegative().nullish(), // kilometers
+});
 
 export const loginSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),

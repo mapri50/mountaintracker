@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
         ascents: {
           include: {
             photos: true,
-            trackPoints: true,
+            trackPoints: { orderBy: { position: "asc" } },
           },
         },
       },
@@ -215,7 +215,8 @@ export async function POST(request: NextRequest) {
                     })),
                   },
                   trackPoints: {
-                    create: trackPoints.map((tp: any) => ({
+                    create: trackPoints.map((tp: any, position: number) => ({
+                      position,
                       latitude: tp.latitude,
                       longitude: tp.longitude,
                       elevation: tp.elevation,

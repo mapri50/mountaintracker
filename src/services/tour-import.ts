@@ -153,7 +153,7 @@ export async function importTour(input: string): Promise<TourFormData> {
   return {
     ...tour,
     sourceUrl: page.url,
-    imageUrl: knownImages.includes(tour.imageUrl)
+    imageUrl: tour.imageUrl && knownImages.includes(tour.imageUrl)
       ? tour.imageUrl
       : page.mainImage,
   };

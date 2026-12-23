@@ -9,6 +9,7 @@ interface ButtonProps {
   size?: "sm" | "md" | "lg";
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string; // for buttons that only show an icon
 }
 
 export function Button({
@@ -19,6 +20,7 @@ export function Button({
   size = "md",
   disabled = false,
   className,
+  ariaLabel,
 }: ButtonProps) {
   const baseStyles =
     "inline-flex items-center justify-center font-medium rounded-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";
@@ -44,6 +46,7 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
+      aria-label={ariaLabel}
       className={cn(baseStyles, variants[variant], sizes[size], className)}
     >
       {children}

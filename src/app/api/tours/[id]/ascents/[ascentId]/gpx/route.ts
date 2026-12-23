@@ -8,9 +8,10 @@ import { updateUserStats } from "@/lib/stats";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string; ascentId: string } }
+  { params }: { params: Promise<{ id: string; ascentId: string }> }
 ) {
   try {
+    const { id, ascentId } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
@@ -20,8 +21,8 @@ export async function POST(
     // Verify ascent exists and belongs to user
     const ascent = await prisma.ascent.findFirst({
       where: {
-        id: params.ascentId,
-        tourId: params.id,
+        id: ascentId,
+        tourId: id,
         userId: session.user.id,
       },
     });
@@ -53,7 +54,7 @@ export async function POST(
 
     // Update ascent with GPX stats and create track points
     const updatedAscent = await prisma.ascent.update({
-      where: { id: params.ascentId },
+      where: { id: ascentId },
       data: {
         distance: gpxData.distance,
         elevationGain: gpxData.elevationGain,
@@ -63,17 +64,12 @@ export async function POST(
         minElevation: gpxData.minElevation,
         trackPoints: {
           deleteMany: {}, // Remove existing track points
-          create: gpxData.trackPoints.map((point) => ({
-            latitude: point.latitude,
-            longitude: point.longitude,
-            elevation: point.elevation,
-            timestamp: point.timestamp,
-          })),
-        },
-      },
-      include: {
-        trackPoints: {
-          orderBy: { timestamp: "asc" },
+          createMany: {
+            data: gpxData.trackPoints.map((point, position) => ({
+              ...point,
+              position,
+            })),
+          },
         },
       },
     });
@@ -81,10 +77,7 @@ export async function POST(
     // Update user stats
     await updateUserStats(session.user.id);
 
-    return NextResponse.json({
-      ascent: updatedAscent,
-      stats: gpxData,
-    });
+    return NextResponse.json({ ascent: updatedAscent });
   } catch (error: any) {
     console.error("Error uploading GPX:", error);
     return NextResponse.json(

@@ -63,22 +63,16 @@ export async function POST(request: NextRequest) {
 
     if (!validation.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validation.error.errors },
+        { error: "Validation failed", details: validation.error.issues },
         { status: 400 }
       );
     }
 
-    const { plannedDate, imageUrl, ...rest } = validation.data;
-    const normalizedImageUrl = imageUrl?.trim() ? imageUrl.trim() : null;
+    const { plannedDate, ...rest } = validation.data;
 
     const tour = await prisma.tour.create({
       data: {
         ...rest,
-        elevation: rest.elevation || null,
-        distance: rest.distance || null,
-        duration: rest.duration || null,
-        sourceUrl: rest.sourceUrl || null,
-        imageUrl: normalizedImageUrl,
         plannedDate: plannedDate ? new Date(plannedDate) : null,
         userId: session.user.id,
       },

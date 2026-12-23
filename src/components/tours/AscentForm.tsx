@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
-import { formatDuration } from "@/lib/utils";
+import {
+  formatDuration,
+  formatTime,
+  getTimeRange,
+  toLocalDate,
+} from "@/lib/utils";
+import { AscentData } from "@/types/ascent";
 import {
   CheckCircle2,
   X,
@@ -13,18 +19,9 @@ import {
   Loader2,
 } from "lucide-react";
 
-export interface AscentFormData {
-  date: string;
-  startTime?: string;
-  endTime?: string;
-  notes?: string;
-  partners?: string[];
-  conditions?: string;
-  weather?: string;
-}
-
 interface AscentFormProps {
   tourId: string;
+  ascent?: AscentData; // set when an existing ascent is edited
   onSuccess: () => void;
   onCancel: () => void;
 }
@@ -34,24 +31,31 @@ async function describeFailure(file: File, response: Response) {
   return `${file.name}: ${result.error || `error ${response.status}`}`;
 }
 
-/** Start and end of the ascent. An end before the start means the next day. */
-function getTimeRange(date: string, startTime: string, endTime: string) {
-  const start = new Date(`${date}T${startTime}`);
-  const end = new Date(`${date}T${endTime}`);
-  const endsNextDay = end <= start;
-  if (endsNextDay) end.setDate(end.getDate() + 1);
-  return { start, end, endsNextDay };
-}
-
-export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
-  const [notes, setNotes] = useState("");
+export function AscentForm({
+  tourId,
+  ascent,
+  onSuccess,
+  onCancel,
+}: AscentFormProps) {
+  const initialDate = ascent?.date.slice(0, 10) ?? toLocalDate(new Date());
+  const initialStart = ascent?.startTime ? formatTime(ascent.startTime) : "";
+  const initialEnd = ascent?.endTime ? formatTime(ascent.endTime) : "";
+  const [date, setDate] = useState(initialDate);
+  const [startTime, setStartTime] = useState(initialStart);
+  const [endTime, setEndTime] = useState(initialEnd);
+  const [notes, setNotes] = useState(ascent?.notes ?? "");
   const [partnerInput, setPartnerInput] = useState("");
-  const [partners, setPartners] = useState<string[]>([]);
-  const [conditions, setConditions] = useState("");
-  const [weather, setWeather] = useState("");
+  const [partners, setPartners] = useState<string[]>(
+    ascent?.partners ?? []
+  );
+  const [conditions, setConditions] = useState(ascent?.conditions ?? "");
+  const [weather, setWeather] = useState(ascent?.weather ?? "")
+  const [elevationGain, setElevationGain] = useState(
+    ascent?.elevationGain?.toString() ?? ""
+  );
+  const [distance, setDistance] = useState(
+    ascent?.distance?.toString() ?? ""
+  );
   const [gpxFile, setGpxFile] = useState<File | null>(null);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -82,7 +86,12 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (startTime && endTime) {
+    const timesChanged =
+      date !== initialDate ||
+      startTime !== initialStart ||
+      endTime !== initialEnd;
+
+    if (timesChanged && startTime && endTime) {
       const { start, end, endsNextDay } = getTimeRange(date, startTime, endTime);
       const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
       if (
@@ -99,38 +108,49 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
 
     try {
       // Create ascent
-      const ascentData: any = {
+      const number = (value: string) => (value.trim() ? Number(value) : null);
+      // A name still in the input counts, even without a click on "Add"
+      const lastPartner = partnerInput.trim();
+      const ascentData: Record<string, unknown> = {
         date: new Date(date).toISOString(),
-        notes: notes || undefined,
-        partners: partners.length > 0 ? partners : undefined,
-        conditions: conditions || undefined,
-        weather: weather || undefined,
+        notes: notes.trim() || null,
+        partners:
+          lastPartner && !partners.includes(lastPartner)
+            ? [...partners, lastPartner]
+            : partners,
+        conditions: conditions.trim() || null,
+        weather: weather.trim() || null,
+        elevationGain: number(elevationGain),
+        distance: number(distance),
       };
 
-      if (startTime) {
-        ascentData.startTime = new Date(`${date}T${startTime}`).toISOString();
-      }
-      if (endTime) {
-        ascentData.endTime = (
-          startTime
-            ? getTimeRange(date, startTime, endTime).end
-            : new Date(`${date}T${endTime}`)
-        ).toISOString();
+      if (timesChanged || !ascent) {
+        const toIso = (time: string) => new Date(`${date}T${time}`).toISOString();
+        ascentData.startTime = startTime ? toIso(startTime) : null;
+        ascentData.endTime = !endTime
+          ? null
+          : startTime
+            ? getTimeRange(date, startTime, endTime).end.toISOString()
+            : toIso(endTime);
       }
 
-      const response = await fetch(`/api/tours/${tourId}/ascents`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(ascentData),
-      });
+      const response = await fetch(
+        `/api/tours/${tourId}/ascents${ascent ? `/${ascent.id}` : ""}`,
+        {
+          method: ascent ? "PATCH" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(ascentData),
+        }
+      );
 
       if (!response.ok) {
-        throw new Error("Failed to create ascent");
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || `Error ${response.status}`);
       }
 
-      const ascent = await response.json();
+      const savedAscent = await response.json();
       const failedUploads: string[] = [];
 
       // Upload GPX file if provided
@@ -139,7 +159,7 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         gpxFormData.append("gpx", gpxFile);
 
         const gpxResponse = await fetch(
-          `/api/tours/${tourId}/ascents/${ascent.id}/gpx`,
+          `/api/tours/${tourId}/ascents/${savedAscent.id}/gpx`,
           {
             method: "POST",
             body: gpxFormData,
@@ -158,7 +178,7 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         photoFormData.append("photos", file);
 
         const photoResponse = await fetch(
-          `/api/tours/${tourId}/ascents/${ascent.id}/photos`,
+          `/api/tours/${tourId}/ascents/${savedAscent.id}/photos`,
           {
             method: "POST",
             body: photoFormData,
@@ -178,8 +198,10 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
 
       onSuccess();
     } catch (error) {
-      console.error("Error creating ascent:", error);
-      alert("Failed to create ascent. Please try again.");
+      console.error("Error saving ascent:", error);
+      alert(
+        `The ascent could not be saved: ${error instanceof Error ? error.message : "please try again"}`
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -320,6 +342,27 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Input
+          label="Elevation gain (m)"
+          type="number"
+          min="0"
+          step="any"
+          value={elevationGain}
+          onChange={(e) => setElevationGain(e.target.value)}
+          placeholder={ascent ? undefined : "Taken from the tour if empty"}
+        />
+        <Input
+          label="Distance (km)"
+          type="number"
+          min="0"
+          step="any"
+          value={distance}
+          onChange={(e) => setDistance(e.target.value)}
+          placeholder={ascent ? undefined : "Taken from the tour if empty"}
+        />
+      </div>
+
       <div>
         <label className="block text-sm font-medium text-mountain-700 mb-1">
           Notes
@@ -335,7 +378,9 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
       <div>
         <label className="block text-sm font-medium text-mountain-700 mb-2">
           <Upload className="w-4 h-4 inline mr-1" />
-          GPX/TCX Track File
+          {ascent?._count.trackPoints
+            ? "Replace GPX/TCX track"
+            : "GPX/TCX Track File"}
         </label>
         <Input
           type="file"
@@ -353,7 +398,7 @@ export function AscentForm({ tourId, onSuccess, onCancel }: AscentFormProps) {
       <div>
         <label className="block text-sm font-medium text-mountain-700 mb-2">
           <ImageIcon className="w-4 h-4 inline mr-1" />
-          Photos
+          {ascent ? "Add photos" : "Photos"}
         </label>
         <Input
           type="file"

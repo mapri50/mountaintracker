@@ -15,6 +15,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isWaiting, setIsWaiting] = useState(false);
 
   const {
     register,
@@ -46,7 +47,12 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/auth/login?registered=true");
+      const user = await response.json();
+      if (user.approved) {
+        router.push("/auth/login");
+      } else {
+        setIsWaiting(true);
+      }
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
@@ -70,6 +76,20 @@ export default function RegisterPage() {
         </CardHeader>
 
         <CardContent>
+          {isWaiting ? (
+            <div className="space-y-4 text-center text-mountain-700">
+              <p>
+                Your account was created. The admin has to approve it before you
+                can sign in.
+              </p>
+              <Link
+                href="/auth/login"
+                className="text-primary-600 hover:text-primary-700 font-medium"
+              >
+                Go to sign in
+              </Link>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
               <div className="p-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-sm">
@@ -114,6 +134,7 @@ export default function RegisterPage() {
               </Link>
             </p>
           </form>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
 import type { computeHistory, YearSummary } from "@/lib/stats";
 import { formatElevation, formatNumber } from "@/lib/utils";
 
@@ -13,7 +15,14 @@ const MAX_PARTNERS = 10;
 
 type History = ReturnType<typeof computeHistory>;
 
-export function HistoryCharts({ history }: { history: History }) {
+export function HistoryCharts({
+  history,
+  onPartnersChanged,
+}: {
+  history: History;
+  /** Reloads the statistics after partners were merged. */
+  onPartnersChanged?: () => Promise<void> | void;
+}) {
   const { years, partners } = history;
   if (years.length === 0) return null;
 
@@ -21,7 +30,9 @@ export function HistoryCharts({ history }: { history: History }) {
     <>
       <MonthlyElevation years={years} />
       <YearTable years={years} />
-      {partners.length > 0 && <Partners partners={partners} />}
+      {partners.length > 0 && (
+        <Partners partners={partners} onPartnersChanged={onPartnersChanged} />
+      )}
     </>
   );
 }
@@ -207,36 +218,147 @@ function YearTable({ years }: { years: YearSummary[] }) {
   );
 }
 
-function Partners({ partners }: { partners: History["partners"] }) {
+function Partners({
+  partners,
+  onPartnersChanged,
+}: {
+  partners: History["partners"];
+  onPartnersChanged?: () => Promise<void> | void;
+}) {
+  const [merging, setMerging] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  const [saving, setSaving] = useState(false);
   const shown = partners.slice(0, MAX_PARTNERS);
+
+  const toggle = (name: string) => {
+    const next = selected.includes(name)
+      ? selected.filter((entry) => entry !== name)
+      : [...selected, name];
+    setSelected(next);
+    // Suggest the most used selected name, unless a name of their own was typed in
+    if (!target || selected.includes(target)) {
+      setTarget(partners.find((partner) => next.includes(partner.name))?.name ?? "");
+    }
+  };
+
+  const close = () => {
+    setMerging(false);
+    setSelected([]);
+    setTarget("");
+  };
+
+  const merge = async () => {
+    const into = target.trim();
+    if (selected.length < 2 || !into) return;
+    const others = selected.filter((name) => name !== into);
+    if (
+      !confirm(
+        `Rename ${others.map((name) => `"${name}"`).join(", ")} to "${into}" on all your ascents?`
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch("/api/partners/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ names: selected, into }),
+      });
+      if (!response.ok) throw new Error(`Error ${response.status}`);
+      await onPartnersChanged?.();
+      close();
+    } catch (error) {
+      console.error("Error merging partners:", error);
+      alert("Failed to merge partners. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Card className="mb-8">
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">Who you climb with most</h2>
+        {onPartnersChanged && partners.length > 1 && (
+          <Button variant="ghost" size="sm" onClick={merging ? close : () => setMerging(true)}>
+            {merging ? "Cancel" : "Merge partners"}
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
-        <ul className="space-y-2 text-sm">
-          {shown.map((partner) => (
-            <li key={partner.name} className="flex items-center gap-3">
-              <span className="w-32 shrink-0 truncate" title={partner.name}>
-                {partner.name}
-              </span>
-              <span className="flex flex-1 items-center gap-2">
-                <span
-                  className="h-4 rounded-r bg-primary-600"
-                  style={{ width: `${(partner.ascents / shown[0].ascents) * 85}%` }}
+        {merging ? (
+          <>
+            <p className="mb-3 text-sm text-mountain-600">
+              Select the names that are the same person, then choose the name to keep.
+              The ascents are changed, not only these statistics.
+            </p>
+            <ul className="mb-4 max-h-72 space-y-1 overflow-y-auto text-sm">
+              {partners.map((partner) => (
+                <li key={partner.name}>
+                  <label className="flex cursor-pointer items-center gap-3 rounded px-2 py-1 hover:bg-mountain-100">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(partner.name)}
+                      onChange={() => toggle(partner.name)}
+                      className="h-4 w-4 accent-primary-600"
+                    />
+                    <span className="flex-1 truncate">{partner.name}</span>
+                    <span className="tabular-nums text-mountain-600">{partner.ascents}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-48 flex-1">
+                <Input
+                  label="Name to keep"
+                  value={target}
+                  onChange={(event) => setTarget(event.target.value)}
+                  list="partner-merge-names"
+                  placeholder="Select at least two names"
                 />
-                <span className="tabular-nums text-mountain-700">
-                  {partner.ascents}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {partners.length > shown.length && (
-          <p className="mt-3 text-sm text-mountain-600">
-            and {partners.length - shown.length} more
-          </p>
+                <datalist id="partner-merge-names">
+                  {selected.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              </div>
+              <Button
+                onClick={merge}
+                disabled={saving || selected.length < 2 || !target.trim()}
+              >
+                {saving ? "Merging..." : `Merge ${selected.length || ""} partners`}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <ul className="space-y-2 text-sm">
+              {shown.map((partner) => (
+                <li key={partner.name} className="flex items-center gap-3">
+                  <span className="w-32 shrink-0 truncate" title={partner.name}>
+                    {partner.name}
+                  </span>
+                  <span className="flex flex-1 items-center gap-2">
+                    <span
+                      className="h-4 rounded-r bg-primary-600"
+                      style={{ width: `${(partner.ascents / shown[0].ascents) * 85}%` }}
+                    />
+                    <span className="tabular-nums text-mountain-700">
+                      {partner.ascents}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {partners.length > shown.length && (
+              <p className="mt-3 text-sm text-mountain-600">
+                and {partners.length - shown.length} more
+              </p>
+            )}
+          </>
         )}
       </CardContent>
     </Card>

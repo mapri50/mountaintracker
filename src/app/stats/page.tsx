@@ -486,7 +486,7 @@ export default function StatsPage() {
         </CardContent>
       </Card>
 
-      <HistoryCharts history={data.history} />
+      <HistoryCharts history={data.history} onPartnersChanged={fetchStats} />
 
       {/* Activity Breakdown */}
       {Object.keys(data.activityBreakdown).length > 0 && (
